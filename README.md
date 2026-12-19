@@ -36,3 +36,7 @@ file permissions (0600), sync, GUI.
 ## Warning
 
 Unaudited crypto. Do not store real passwords.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -87,7 +87,9 @@ fn generate(len: usize) -> String {
 fn confirm(q: &str) -> Result<bool, String> {
     eprint!("{q} [y/N] ");
     let mut a = String::new();
-    std::io::stdin().read_line(&mut a).map_err(|e| e.to_string())?;
+    std::io::stdin()
+        .read_line(&mut a)
+        .map_err(|e| e.to_string())?;
     Ok(a.trim().eq_ignore_ascii_case("y"))
 }
 
@@ -95,14 +97,21 @@ fn confirm(q: &str) -> Result<bool, String> {
 // value = "<expiry unix secs>\n<master password>"
 #[cfg(target_os = "macos")]
 mod kc {
-    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+    };
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn now() -> u64 {
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
     }
     fn account(file: &str) -> Result<String, String> {
-        std::fs::canonicalize(file).map(|p| p.display().to_string()).map_err(|e| e.to_string())
+        std::fs::canonicalize(file)
+            .map(|p| p.display().to_string())
+            .map_err(|e| e.to_string())
     }
     pub fn put(file: &str, pw: &str, expiry: u64) -> Result<(), String> {
         set_generic_password("ryg", &account(file)?, format!("{expiry}\n{pw}").as_bytes())
@@ -112,7 +121,8 @@ mod kc {
         put(file, pw, now() + hours as u64 * 3600)
     }
     pub fn get(file: &str) -> Option<String> {
-        let raw = String::from_utf8(get_generic_password("ryg", &account(file).ok()?).ok()?).ok()?;
+        let raw =
+            String::from_utf8(get_generic_password("ryg", &account(file).ok()?).ok()?).ok()?;
         let (exp, pw) = raw.split_once('\n')?;
         if exp.parse::<u64>().ok()? > now() {
             return Some(pw.into());
@@ -152,7 +162,9 @@ fn cached_open(file: &str) -> Option<(String, Vault)> {
 
 fn cipher(pw: &str, salt: &[u8]) -> XChaCha20Poly1305 {
     let mut k = [0u8; 32];
-    Argon2::default().hash_password_into(pw.as_bytes(), salt, &mut k).unwrap();
+    Argon2::default()
+        .hash_password_into(pw.as_bytes(), salt, &mut k)
+        .unwrap();
     XChaCha20Poly1305::new(&k.into())
 }
 
@@ -162,7 +174,10 @@ fn seal(v: &Vault, pw: &str) -> Vec<u8> {
     OsRng.fill_bytes(&mut salt);
     OsRng.fill_bytes(&mut nonce);
     let ct = cipher(pw, &salt)
-        .encrypt(XNonce::from_slice(&nonce), serde_json::to_vec(v).unwrap().as_slice())
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            serde_json::to_vec(v).unwrap().as_slice(),
+        )
         .unwrap();
     [&salt[..], &nonce[..], &ct].concat()
 }
@@ -189,7 +204,10 @@ fn main() -> Result<(), String> {
     if let Cmd::Login { hours } = c.cmd {
         let pw = rpassword::prompt_password("Master password: ").map_err(e)?;
         // verify first so a typo is never stored
-        open(&fs::read(&c.file).map_err(|_| "no vault yet, run add first")?, &pw)?;
+        open(
+            &fs::read(&c.file).map_err(|_| "no vault yet, run add first")?,
+            &pw,
+        )?;
         kc::set(&c.file, &pw, hours)?;
         eprintln!("logged in for {hours}h");
         return Ok(());
@@ -227,7 +245,12 @@ fn main() -> Result<(), String> {
     match c.cmd {
         Cmd::Generate { .. } | Cmd::Login { .. } | Cmd::Logout => unreachable!(),
         Cmd::List => v.keys().for_each(|k| println!("{k}")),
-        Cmd::Get { name, user, password, copy } => {
+        Cmd::Get {
+            name,
+            user,
+            password,
+            copy,
+        } => {
             let (u, p) = v.get(&name).ok_or("not found")?;
             if copy {
                 let val = if user { u } else { p };
@@ -237,7 +260,10 @@ fn main() -> Result<(), String> {
                 eprintln!("copied, clearing in {CLEAR_SECS}s");
                 // Ctrl-C, SIGTERM and SIGHUP wake the wait early so we still clear
                 let (tx, rx) = std::sync::mpsc::channel();
-                ctrlc::set_handler(move || { let _ = tx.send(()); }).map_err(|e| e.to_string())?;
+                ctrlc::set_handler(move || {
+                    let _ = tx.send(());
+                })
+                .map_err(|e| e.to_string())?;
                 let _ = rx.recv_timeout(std::time::Duration::from_secs(CLEAR_SECS));
                 // leave it alone if the user copied something else meanwhile
                 if cb.get_text().is_ok_and(|t| &t == val) {
@@ -252,7 +278,12 @@ fn main() -> Result<(), String> {
                 _ => println!("{u}\n{p}"),
             }
         }
-        Cmd::Add { name, user, generate: len, yes } => {
+        Cmd::Add {
+            name,
+            user,
+            generate: len,
+            yes,
+        } => {
             if !yes && v.contains_key(&name) && !confirm(&format!("'{name}' exists, overwrite?"))? {
                 return Err("not overwritten".into());
             }
@@ -300,14 +331,20 @@ mod tests {
         let f = std::env::temp_dir().join(format!("ryg-test-{}.bin", std::process::id()));
         let file = f.to_str().unwrap();
         fs::write(file, seal(&Vault::new(), "right")).unwrap();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
 
         kc::put(file, "right", now + 100).unwrap();
         assert_eq!(cached_open(file).map(|x| x.0), Some("right".into()));
         kc::put(file, "right", now - 1).unwrap();
         assert!(kc::get(file).is_none(), "expired entry must be ignored");
         kc::put(file, "wrong", now + 100).unwrap();
-        assert!(cached_open(file).is_none(), "stale password must fall back to the prompt");
+        assert!(
+            cached_open(file).is_none(),
+            "stale password must fall back to the prompt"
+        );
         assert!(kc::get(file).is_none(), "stale entry must be deleted");
         fs::remove_file(file).unwrap();
     }
