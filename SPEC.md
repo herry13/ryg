@@ -111,4 +111,3 @@ Not done yet, in rough priority order:
 8. CLI tests inside the repo (terminal scenarios currently live outside it) and Windows in CI.
 9. Windows support (clipboard, secret storage).
 10. `SECURITY.md` with a disclosure contact, a changelog, and an Intel macOS target.
-11. Confirm with the employer that publishing this is allowed.

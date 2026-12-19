@@ -92,7 +92,6 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 - `edit`, import and export, search, notes and URL fields, TOTP
 - CLI tests inside the repo; Windows support and CI
 - `SECURITY.md`, versioned releases, changelog
-- Confirm with the employer that publishing is allowed
 
 See `SPEC.md` for the full list and the known limits.
 
