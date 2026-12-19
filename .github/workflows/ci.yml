@@ -3,6 +3,7 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -29,3 +30,55 @@ jobs:
       - run: rustup update stable
       - run: cargo install cargo-audit --locked
       - run: cargo audit
+
+  # Release: push a tag like v0.1.0 (it must match the version in Cargo.toml).
+  # Builds a binary per platform after tests and audit pass, then publishes a GitHub release.
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, audit]
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - name: Tag must match the Cargo.toml version
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != Cargo.toml version v$v"; exit 1; }
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          name="ryg-$GITHUB_REF_NAME-${{ matrix.target }}"
+          mkdir "$name"
+          cp target/release/ryg LICENSE README.md "$name"/
+          tar czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ryg-${{ matrix.target }}
+          path: ryg-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # only this job may create the release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag *.tar.gz SHA256SUMS

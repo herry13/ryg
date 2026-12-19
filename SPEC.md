@@ -80,6 +80,7 @@ Rejected before any hashing, and never overwritten:
 - Keychain: an unexpired entry is used, an expired one is ignored and deleted, a stale one falls back to the prompt and is deleted, and a missing key file keeps the entry (macOS unit test).
 - Covered by `cargo test`. CLI prompts are not covered (need a TTY).
 - CI (`.github/workflows/ci.yml`) runs `cargo fmt --check`, `clippy -D warnings` and `cargo test` on macOS and Linux, and `cargo audit`.
+- Release (same workflow): pushing a tag `v*` runs, after `test` and `audit` pass, a build per platform (`aarch64-apple-darwin` on macOS, `x86_64-unknown-linux-gnu` on Linux) with `cargo build --release --locked`. A tag that differs from the `Cargo.toml` version fails the build. Each build is packed as `ryg-<tag>-<target>.tar.gz` (binary, LICENSE, README). A final job (the only one with `contents: write`) adds `SHA256SUMS` and creates the GitHub release with generated notes. Release builds use `lto` and `strip`. Only first-party actions are used (checkout, upload and download artifact).
 
 ## Known limits
 
@@ -103,11 +104,11 @@ Not done yet, in rough priority order:
 1. Independent crypto review and a written threat model.
 2. Fuzz `open()`/`header()` (`cargo fuzz`).
 3. Enable or remove the key file on an existing vault without moving to a new one (`passwd` can only switch to another key file).
-4. Touch ID gate on Keychain reads, and a signed, notarized macOS binary (ends the "allow access?" prompts).
+4. Touch ID gate on Keychain reads, and sign and notarize the macOS release binary (ends the Gatekeeper warning and the "allow access?" prompts).
 5. Lock memory (`mlock`) and wipe the remaining copies listed under Known limits.
 6. More than one backup generation.
 7. Features: `edit`, import and export, search, notes and URL fields, TOTP.
 8. CLI tests inside the repo (terminal scenarios currently live outside it) and Windows in CI.
 9. Windows support (clipboard, secret storage).
-10. Release process: `SECURITY.md` with a disclosure contact, versioned releases, changelog.
+10. `SECURITY.md` with a disclosure contact, a changelog, and an Intel macOS target.
 11. Confirm with the employer that publishing this is allowed.

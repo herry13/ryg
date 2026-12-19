@@ -1,5 +1,8 @@
 # ryg
 
+[![CI](https://github.com/herry13/ryg/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herry13/ryg/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/herry13/ryg)](https://github.com/herry13/ryg/releases/latest)
+
 Minimal password manager CLI in Rust. Single encrypted file, no server.
 
 ## Usage
@@ -34,7 +37,16 @@ A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed 
 - File: `"RYG1" | flags | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The 36-byte header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> (user, password)`.
 - Key, plaintext buffer, master password and item passwords are wiped from memory when dropped. Core dumps and debugger attach are disabled (best effort).
 - Saves are safe against crashes and races: exclusive lock (`<file>.lock`), previous version kept as `<file>.bak`, temp file with mode 0600, fsync, rename, folder fsync.
-- CI runs fmt, clippy, tests (macOS, Linux) and `cargo audit`.
+- CI runs fmt, clippy, tests (macOS, Linux) and `cargo audit`. Pushing a tag `vX.Y.Z` (matching the version in `Cargo.toml`) also builds release binaries and publishes a GitHub release.
+
+## Release
+
+```
+# bump version in Cargo.toml, commit and push to main, then:
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+CI runs the tests and the audit for the tag, builds `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` tarballs (binary, LICENSE, README), and creates a release with generated notes and `SHA256SUMS`. The binaries are not signed or notarized, so macOS Gatekeeper warns on a downloaded one.
 
 ## TODO
 

@@ -24,3 +24,8 @@ security-framework = "3"
 # Argon2 at 64 MiB is painfully slow unoptimized; keep tests and `cargo run` usable
 [profile.dev.package."*"]
 opt-level = 3
+
+# smaller release binaries
+[profile.release]
+lto = true
+strip = true
