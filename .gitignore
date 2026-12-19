@@ -1,0 +1,4 @@
+target/
+# local vaults and save temp files
+*.bin
+*.tmp
