@@ -5,30 +5,65 @@
 
 Minimal password manager CLI in Rust. Single encrypted file, no server.
 
+## Install
+
+Needs nothing but the binary. Pick one:
+
+**Release binary** (macOS Apple silicon or Linux x86_64), from the [latest release](https://github.com/herry13/ryg/releases/latest):
+
+```
+curl -LO https://github.com/herry13/ryg/releases/download/v0.1.0/ryg-v0.1.0-aarch64-apple-darwin.tar.gz   # or ...-x86_64-unknown-linux-gnu.tar.gz
+curl -LO https://github.com/herry13/ryg/releases/download/v0.1.0/SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing      # expect: OK
+tar xzf ryg-v0.1.0-*.tar.gz
+install -m 755 ryg-v0.1.0-*/ryg ~/.local/bin/     # make sure ~/.local/bin is on your PATH
+```
+
+Replace `v0.1.0` with the version you want. The binaries are not signed or notarized: if you downloaded one with a browser, macOS blocks it until you run `xattr -d com.apple.quarantine ryg`.
+
+**From source** (needs Rust 1.89 or newer):
+
+```
+cargo install --git https://github.com/herry13/ryg      # latest main
+cargo install --path .                                    # from a checkout
+```
+
+Both put `ryg` in `~/.cargo/bin`.
+
 ## Usage
 
 ```
-cargo run -- add github me     # creates vault.bin on first use
-cargo run -- add github me --generate=24   # random item password, no prompt
-cargo run -- add github me -g -y            # overwrite an existing item without asking
-cargo run -- login                         # macOS: remember master password in Keychain for 24h (--hours N)
-cargo run -- logout
-cargo run -- passwd                        # change the master password
-cargo run -- list
-cargo run -- get github
-cargo run -- get github --password | pbcopy   # only the value, no trailing newline
-cargo run -- get github --copy               # password to clipboard, cleared after 30s
-cargo run -- delete github                   # asks first; add -y to skip
-cargo run -- generate 24     # random password, no master password needed
-cargo run -- --file other.bin list
-cargo run -- --keyfile ~/usb/ryg.key add github me   # new vault with a key file (created if missing)
-cargo run -- --keyfile ~/usb/ryg.key get github      # or set RYG_KEYFILE once
-cargo run -- passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an existing vault
+ryg add github me                     # creates vault.bin on first use
+ryg add github me --generate=24       # random item password, no prompt
+ryg add github me -g -y               # overwrite an existing item without asking
+ryg list
+ryg get github
+ryg get github --password | pbcopy    # only the value, no trailing newline
+ryg get github --copy                 # password to clipboard, cleared after 30s
+ryg delete github                     # asks first; add -y to skip
+ryg generate 24                       # random password, no master password needed
+ryg passwd                            # change the master password
+ryg login                             # macOS: remember master password in Keychain for 24h (--hours N)
+ryg logout
+ryg --file other.bin list             # use another vault file
+ryg --keyfile ~/usb/ryg.key add github me   # new vault with a key file (created if missing)
+ryg --keyfile ~/usb/ryg.key get github      # or set RYG_KEYFILE once
+ryg passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an existing vault
 ```
 
-Master password is prompted on every command, unless you ran `login` (macOS Keychain, expires after 24h by default). Test: `cargo test`.
+`ryg --help` and `ryg <command> --help` list every option.
+
+Master password is prompted on every command, unless you ran `login` (macOS Keychain, expires after 24h by default).
 
 A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed offline. Keep it apart from the vault (USB stick, another machine) and keep a copy: without it the vault cannot be opened.
+
+## Development
+
+```
+cargo run -- list        # run from a checkout, arguments after --
+cargo test
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+```
 
 ## Design
 
