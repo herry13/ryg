@@ -9,6 +9,15 @@ Minimal password manager CLI in Rust. Single encrypted file, no server.
 
 Needs nothing but the binary. Pick one:
 
+**Install script** (macOS Apple silicon or Linux x86_64): downloads the latest release, checks its SHA-256, and installs `ryg` into `~/.local/bin`.
+
+```
+curl -fsSL https://raw.githubusercontent.com/herry13/ryg/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/herry13/ryg/main/install.sh | sudo sh -s -- --system   # /usr/local/bin instead
+```
+
+`RYG_VERSION=v0.1.0` pins a release and `RYG_INSTALL_DIR=<dir>` picks the folder. The checksum comes from the same release as the binary, so it catches a corrupt download, not a compromised release. Read the script first if you prefer: it is [`install.sh`](install.sh). A file fetched with `curl` is not quarantined, so macOS Gatekeeper does not block it.
+
 **Release binary** (macOS Apple silicon or Linux x86_64), from the [latest release](https://github.com/herry13/ryg/releases/latest):
 
 ```
