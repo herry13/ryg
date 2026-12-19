@@ -23,14 +23,15 @@ Master password is prompted on every command, unless you ran `login` (macOS Keyc
 
 ## Design
 
-- Key: Argon2id (default params) from master password + random 16-byte salt.
+- Key: Argon2id (64 MiB, 3 passes, 4 lanes) from master password + random 16-byte salt.
 - Cipher: XChaCha20-Poly1305, fresh 24-byte nonce on every save.
-- File: `salt(16) | nonce(24) | ciphertext`. Plaintext is JSON `name -> (user, password)`.
+- File: `"RYG1" | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> (user, password)`.
+- Key, plaintext buffer and master password are wiped from memory when dropped.
 - Saves write `<file>.tmp` then rename, so a crash cannot truncate the vault.
 
 ## Not included
 
-Secret Key, TOTP, auto-lock, memory zeroing,
+Secret Key, TOTP, auto-lock, full memory zeroing,
 file permissions (0600), sync, GUI.
 
 ## Warning

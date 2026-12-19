@@ -1,8 +1,9 @@
-use argon2::Argon2;
-use chacha20poly1305::aead::{rand_core::RngCore, Aead, KeyInit, OsRng};
+use argon2::{Algorithm, Argon2, Params, Version};
+use chacha20poly1305::aead::{rand_core::RngCore, Aead, KeyInit, OsRng, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use clap::{Parser, Subcommand};
 use std::{collections::BTreeMap, fs, path::Path};
+use zeroize::Zeroizing;
 
 // name -> (username, password)
 type Vault = BTreeMap<String, (String, String)>;
@@ -101,6 +102,7 @@ mod kc {
         delete_generic_password, get_generic_password, set_generic_password,
     };
     use std::time::{SystemTime, UNIX_EPOCH};
+    use zeroize::Zeroizing;
 
     fn now() -> u64 {
         SystemTime::now()
@@ -114,15 +116,16 @@ mod kc {
             .map_err(|e| e.to_string())
     }
     pub fn put(file: &str, pw: &str, expiry: u64) -> Result<(), String> {
-        set_generic_password("ryg", &account(file)?, format!("{expiry}\n{pw}").as_bytes())
-            .map_err(|e| e.to_string())
+        let val = Zeroizing::new(format!("{expiry}\n{pw}"));
+        set_generic_password("ryg", &account(file)?, val.as_bytes()).map_err(|e| e.to_string())
     }
     pub fn set(file: &str, pw: &str, hours: u32) -> Result<(), String> {
         put(file, pw, now() + hours as u64 * 3600)
     }
     pub fn get(file: &str) -> Option<String> {
-        let raw =
-            String::from_utf8(get_generic_password("ryg", &account(file).ok()?).ok()?).ok()?;
+        let raw = Zeroizing::new(
+            String::from_utf8(get_generic_password("ryg", &account(file).ok()?).ok()?).ok()?,
+        );
         let (exp, pw) = raw.split_once('\n')?;
         if exp.parse::<u64>().ok()? > now() {
             return Some(pw.into());
@@ -149,8 +152,8 @@ mod kc {
 }
 
 // master password + opened vault from the Keychain, if stored, unexpired and still correct
-fn cached_open(file: &str) -> Option<(String, Vault)> {
-    let pw = kc::get(file)?;
+fn cached_open(file: &str) -> Option<(Zeroizing<String>, Vault)> {
+    let pw = Zeroizing::new(kc::get(file)?);
     match open(&fs::read(file).ok()?, &pw) {
         Ok(v) => Some((pw, v)),
         Err(_) => {
@@ -160,38 +163,77 @@ fn cached_open(file: &str) -> Option<(String, Vault)> {
     }
 }
 
-fn cipher(pw: &str, salt: &[u8]) -> XChaCha20Poly1305 {
-    let mut k = [0u8; 32];
-    Argon2::default()
-        .hash_password_into(pw.as_bytes(), salt, &mut k)
-        .unwrap();
-    XChaCha20Poly1305::new(&k.into())
+// Argon2id cost: m (KiB), t (passes), p (lanes). RFC 9106 second recommended option.
+const KDF: [u32; 3] = [64 * 1024, 3, 4];
+
+// file layout: magic(4) | m(4) | t(4) | p(4) | salt(16) | nonce(24) | ciphertext
+// The first 32 bytes (the header) are authenticated as AAD, so none of them can be altered.
+const MAGIC: &[u8; 4] = b"RYG1";
+const HDR: usize = 32;
+
+fn cipher(pw: &str, [m, t, p]: [u32; 3], salt: &[u8]) -> Result<XChaCha20Poly1305, String> {
+    let params = Params::new(m, t, p, Some(32)).map_err(|e| e.to_string())?;
+    let mut k = Zeroizing::new([0u8; 32]);
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(pw.as_bytes(), salt, &mut *k)
+        .map_err(|e| e.to_string())?;
+    Ok(XChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(
+        &*k,
+    )))
 }
 
-// file layout: salt(16) | nonce(24) | ciphertext
 fn seal(v: &Vault, pw: &str) -> Vec<u8> {
     let (mut salt, mut nonce) = ([0u8; 16], [0u8; 24]);
     OsRng.fill_bytes(&mut salt);
     OsRng.fill_bytes(&mut nonce);
-    let ct = cipher(pw, &salt)
+    let hdr = [
+        &MAGIC[..],
+        &KDF[0].to_le_bytes(),
+        &KDF[1].to_le_bytes(),
+        &KDF[2].to_le_bytes(),
+        &salt,
+    ]
+    .concat();
+    let pt = Zeroizing::new(serde_json::to_vec(v).unwrap());
+    let ct = cipher(pw, KDF, &salt)
+        .unwrap()
         .encrypt(
             XNonce::from_slice(&nonce),
-            serde_json::to_vec(v).unwrap().as_slice(),
+            Payload {
+                msg: &pt,
+                aad: &hdr,
+            },
         )
         .unwrap();
-    [&salt[..], &nonce[..], &ct].concat()
+    [&hdr[..], &nonce[..], &ct].concat()
 }
 
 fn open(b: &[u8], pw: &str) -> Result<Vault, String> {
-    if b.len() < 40 {
-        return Err("corrupt vault".into());
+    if b.len() < HDR + 24 + 16 || &b[..4] != MAGIC {
+        // includes vaults written by the first version, which had no header
+        return Err("unsupported or corrupt vault".into());
     }
-    let (salt, rest) = b.split_at(16);
+    let u = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    let kdf = [u(4), u(8), u(12)];
+    // the file is untrusted input: cap the cost so a crafted one cannot exhaust memory or time
+    if kdf[0] > 1 << 20 || kdf[1] > 10 || kdf[2] > 16 {
+        return Err("unsupported vault parameters".into());
+    }
+    let (hdr, rest) = b.split_at(HDR);
     let (nonce, ct) = rest.split_at(24);
-    let pt = cipher(pw, salt)
-        .decrypt(XNonce::from_slice(nonce), ct)
-        .map_err(|_| "wrong password or corrupt vault")?;
+    let pt = Zeroizing::new(
+        cipher(pw, kdf, &hdr[16..])?
+            .decrypt(XNonce::from_slice(nonce), Payload { msg: ct, aad: hdr })
+            .map_err(|_| "wrong password or corrupt vault")?,
+    );
     serde_json::from_slice(&pt).map_err(|e| e.to_string())
+}
+
+// master password prompt; the result is wiped from memory when dropped
+fn ask(prompt: &str) -> Result<Zeroizing<String>, String> {
+    rpassword::prompt_password(prompt)
+        .map(Zeroizing::new)
+        .map_err(|e| e.to_string())
 }
 
 fn main() -> Result<(), String> {
@@ -202,7 +244,7 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
     if let Cmd::Login { hours } = c.cmd {
-        let pw = rpassword::prompt_password("Master password: ").map_err(e)?;
+        let pw = ask("Master password: ")?;
         // verify first so a typo is never stored
         open(
             &fs::read(&c.file).map_err(|_| "no vault yet, run add first")?,
@@ -220,7 +262,7 @@ fn main() -> Result<(), String> {
     let (pw, mut v) = match cached_open(&c.file) {
         Some(x) => x,
         None => {
-            let pw = rpassword::prompt_password("Master password: ").map_err(e)?;
+            let pw = ask("Master password: ")?;
             let v = if Path::new(&c.file).exists() {
                 open(&fs::read(&c.file).map_err(e)?, &pw)?
             } else {
@@ -228,7 +270,7 @@ fn main() -> Result<(), String> {
                     return Err("no vault yet, run add first".into());
                 }
                 // confirm on creation: a typo here would lock the vault forever
-                if rpassword::prompt_password("Confirm master password: ").map_err(e)? != pw {
+                if *ask("Confirm master password: ")? != *pw {
                     return Err("passwords differ".into());
                 }
                 Vault::new()
@@ -337,7 +379,10 @@ mod tests {
             .as_secs();
 
         kc::put(file, "right", now + 100).unwrap();
-        assert_eq!(cached_open(file).map(|x| x.0), Some("right".into()));
+        assert_eq!(
+            cached_open(file).map(|x| x.0.to_string()),
+            Some("right".into())
+        );
         kc::put(file, "right", now - 1).unwrap();
         assert!(kc::get(file).is_none(), "expired entry must be ignored");
         kc::put(file, "wrong", now + 100).unwrap();
@@ -357,5 +402,34 @@ mod tests {
         assert_eq!(open(&b, "pw").unwrap(), v);
         assert!(open(&b, "nope").is_err());
         assert!(open(&b[..10], "pw").is_err());
+    }
+
+    #[test]
+    fn header_is_authenticated_and_untrusted() {
+        let b = seal(&Vault::new(), "pw");
+        assert_eq!(&b[..4], MAGIC);
+        // flipping any header byte (magic, params or salt) must make opening fail
+        for i in 0..HDR {
+            let mut t = b.clone();
+            t[i] ^= 1;
+            assert!(open(&t, "pw").is_err(), "header byte {i} not protected");
+        }
+        // ciphertext tamper
+        let mut t = b.clone();
+        *t.last_mut().unwrap() ^= 1;
+        assert!(open(&t, "pw").is_err());
+        // absurd cost in the file is refused before any hashing
+        let mut t = b.clone();
+        t[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(open(&t, "pw").unwrap_err(), "unsupported vault parameters");
+    }
+
+    #[test]
+    fn old_format_is_rejected_not_overwritten() {
+        // first version: salt(16) | nonce(24) | ciphertext, no magic
+        assert_eq!(
+            open(&[7u8; 80], "pw").unwrap_err(),
+            "unsupported or corrupt vault"
+        );
     }
 }

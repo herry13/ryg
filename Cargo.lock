@@ -639,6 +639,7 @@ dependencies = [
  "rpassword",
  "security-framework",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
