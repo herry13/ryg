@@ -2,3 +2,7 @@ target/
 # local vaults and save temp files
 *.bin
 *.tmp
+# lock and backup files next to a vault, and key files
+*.bin.lock
+*.bin.bak
+*.key

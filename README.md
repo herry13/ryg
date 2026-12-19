@@ -10,6 +10,7 @@ cargo run -- add github me --generate=24   # random item password, no prompt
 cargo run -- add github me -g -y            # overwrite an existing item without asking
 cargo run -- login                         # macOS: remember master password in Keychain for 24h (--hours N)
 cargo run -- logout
+cargo run -- passwd                        # change the master password
 cargo run -- list
 cargo run -- get github
 cargo run -- get github --password | pbcopy   # only the value, no trailing newline
@@ -17,22 +18,36 @@ cargo run -- get github --copy               # password to clipboard, cleared af
 cargo run -- delete github                   # asks first; add -y to skip
 cargo run -- generate 24     # random password, no master password needed
 cargo run -- --file other.bin list
+cargo run -- --keyfile ~/usb/ryg.key add github me   # new vault with a key file (created if missing)
+cargo run -- --keyfile ~/usb/ryg.key get github      # or set RYG_KEYFILE once
+cargo run -- passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an existing vault
 ```
 
 Master password is prompted on every command, unless you ran `login` (macOS Keychain, expires after 24h by default). Test: `cargo test`.
 
+A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed offline. Keep it apart from the vault (USB stick, another machine) and keep a copy: without it the vault cannot be opened.
+
 ## Design
 
-- Key: Argon2id (64 MiB, 3 passes, 4 lanes) from master password + random 16-byte salt.
+- Key: Argon2id (64 MiB, 3 passes, 4 lanes) from master password + random 16-byte salt, plus an optional 32-byte key file as the Argon2 secret input.
 - Cipher: XChaCha20-Poly1305, fresh 24-byte nonce on every save.
-- File: `"RYG1" | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> (user, password)`.
-- Key, plaintext buffer and master password are wiped from memory when dropped.
-- Saves write `<file>.tmp` then rename, so a crash cannot truncate the vault.
+- File: `"RYG1" | flags | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The 36-byte header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> (user, password)`.
+- Key, plaintext buffer, master password and item passwords are wiped from memory when dropped. Core dumps and debugger attach are disabled (best effort).
+- Saves are safe against crashes and races: exclusive lock (`<file>.lock`), previous version kept as `<file>.bak`, temp file with mode 0600, fsync, rename, folder fsync.
+- CI runs fmt, clippy, tests (macOS, Linux) and `cargo audit`.
 
-## Not included
+## TODO
 
-Secret Key, TOTP, auto-lock, full memory zeroing,
-file permissions (0600), sync, GUI.
+- Independent crypto review and a threat model; fuzz the file parser
+- Add or remove the key file on an existing vault without switching files
+- Touch ID gate for the Keychain, signed and notarized macOS binary
+- `mlock` and wiping the remaining copies; more than one backup
+- `edit`, import and export, search, notes and URL fields, TOTP
+- CLI tests inside the repo; Windows support and CI
+- `SECURITY.md`, versioned releases, changelog
+- Confirm with the employer that publishing is allowed
+
+See `SPEC.md` for the full list and the known limits.
 
 ## Warning
 
