@@ -77,6 +77,11 @@ main() {
     tar xzf "$name.tar.gz"
     install -m 755 "$name/ryg" "$dir/ryg"
     echo "installed ryg $version to $dir/ryg"
+    # releases before 0.3.0 have no browser host
+    if [ -f "$name/ryg-host" ]; then
+        install -m 755 "$name/ryg-host" "$dir/ryg-host"
+        echo "installed ryg-host to $dir/ryg-host"
+    fi
     case ":$PATH:" in
         *":$dir:"*) ;;
         *) echo "note: $dir is not on your PATH" ;;

@@ -1,9 +1,14 @@
 [package]
 name = "ryg"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.89" # File::try_lock
 license = "MIT"
+
+[features]
+default = ["keychain"]
+# macOS Keychain for `unlock`; off for builds that bring their own secret store
+keychain = ["dep:security-framework"]
 
 [dependencies]
 argon2 = "0.5"
@@ -24,7 +29,7 @@ zeroize = { version = "1", features = ["serde"] }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "3"
+security-framework = { version = "3", optional = true }
 
 # Argon2 at 64 MiB is painfully slow unoptimized; keep tests and `cargo run` usable
 [profile.dev.package."*"]

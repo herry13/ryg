@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "ryg",
+  "version": "0.1.0",
+  "description": "Fill logins from your local ryg vault",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtMXYTwt/OERB4DnpDLI686zmQmep5EJ/2fRR+xWIngSRY4/3kPvViJ9mwE5lFrCniOT5oRAOxAAGARJrVtHLVEJ0HzwvpmcZ1V+Hp93gDUbs7XX443doX1o8Ch+2WV+4a7jXEI7IHfPJxFRrIyv+YXM1WSo/uOdwCIbqC8I1A6nmvvOUtjLvrGm/6m5Np/XaVsuZbA8rz/1n1k0fGl5RVHnqElKrIfsxzRIrInw/VTsZ2D8mY8Pj6BL2B8jgUbWSTZZxXmXKQYeqVgPpw0wVv2WyHTRsyERRKxcV6upcsCBSFKyTQ33f+uzkduhKxKdl8PnZgZSvDbKJJ77+v2Af9wIDAQAB",
+  "permissions": ["nativeMessaging", "activeTab", "scripting"],
+  "action": { "default_popup": "popup.html", "default_title": "ryg" },
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+L", "mac": "Command+Shift+L" } }
+  }
+}

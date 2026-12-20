@@ -48,6 +48,11 @@ ryg add github me --url https://github.com --notes --totp   # URL, hidden multi-
 ryg add github me -g -y               # overwrite an existing item without asking
 ryg list
 ryg get github
+ryg host install                      # browser host: writes ~/.ryg/host.json and the Chrome/Edge manifest (needs ryg-host next to ryg)
+ryg host uninstall                    # remove them
+ryg edit github --url https://github.com   # change only the fields you name (--user, --url, --password or -g, --notes, --totp, --rename)
+ryg edit github --url ""                       # an empty value clears url, notes or TOTP; asks first (-y skips)
+ryg find https://github.com/login  # items whose saved URL has the same origin (scheme, host, port)
 ryg get github --password | pbcopy    # only the value, no trailing newline
 ryg get github --copy                 # password to clipboard, cleared after 30s
 ryg get github --totp                 # current 2FA code (or --url, --notes, --user: one field, no trailing newline)
@@ -59,7 +64,7 @@ ryg delete github                     # asks first; add -y to skip
 ryg generate 24                       # random password, no master password needed
 ryg passwd                            # change the master password
 ryg passwd --no-keyfile               # drop the key file (or --new-keyfile <path> to add or switch)
-ryg unlock                            # macOS: remember master password in Keychain for 24h (--hours N)
+ryg unlock                            # macOS: remember master password in Keychain for 8h (--hours N)
 ryg lock
 ryg --file other.bin list             # use another vault file (default: ~/.ryg/vault.bin)
 ryg --keyfile ~/usb/ryg.key add github me   # new vault with a key file (created if missing)
@@ -69,7 +74,7 @@ ryg passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an e
 
 `ryg --help` and `ryg <command> --help` list every option.
 
-Master password is prompted on every command, unless you ran `unlock` (macOS Keychain, expires after 24h by default).
+Master password is prompted on every command, unless you ran `unlock` (macOS Keychain, expires after 8h by default).
 
 The vault lives in `~/.ryg/` (mode 0700, created by the first `add`) with its three backups (`.bak`, `.bak.1`, `.bak.2`) and `.lock` file. Back up the folder; keep the key file somewhere else.
 
@@ -77,7 +82,21 @@ Upgrading from 0.1.x: the default used to be `./vault.bin`. Run `ryg lock` first
 
 A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed offline. Keep it apart from the vault (USB stick, another machine) and keep a copy: without it the vault cannot be opened.
 
+## Browser autofill (Chrome, macOS)
+
+A small Chrome extension (`extension/`) fills a login form from the vault. It talks to `ryg-host`, which answers only for the exact origin (scheme, host, port) saved in an item's URL, so set one with `ryg add --url`.
+
+1. Build both binaries (`cargo build --release`) or use a release that ships `ryg-host` next to `ryg`.
+2. `ryg unlock` (the host cannot prompt; it uses the Keychain-cached master password, 8 hours by default).
+3. `ryg host install` (the default `--extension-id` is `emljeajhegimkggcifnjfbaaokkfdljo`; add `--host-path target/release/ryg-host` from a checkout).
+4. In Chrome: `chrome://extensions`, Developer mode, Load unpacked, pick the `extension/` folder. That ID is fixed by the `key` in its manifest.
+5. On a login page, click the ryg button or press Command+Shift+L, then choose the login.
+
+Limits: nothing is filled until you pick a login; only the top frame of a page with a visible password field (no multi-step logins where the username comes first); no saving of new logins; not signed, so macOS may ask for Keychain access again after each rebuild of `ryg-host`. Edge and Firefox are not tested. The ID is for the unpacked extension: a Chrome Web Store copy would get a different one.
+
 ## Development
+
+`ryg-host` (`src/bin/ryg-host.rs`) is the native messaging host a browser extension talks to: read-only, uses the Keychain-cached master password (`ryg unlock`), and answers only for the exact origin saved in an item. The vault logic (format, crypto, TOTP, import/export, file saves) is the library `src/lib.rs`; the CLI, prompts and Keychain are `src/main.rs`.
 
 ```
 cargo run -- list        # run from a checkout, arguments after --
@@ -98,8 +117,9 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 - Independent crypto review and a threat model
 - Touch ID gate for the Keychain, signed and notarized macOS binary
-- `edit` (url, notes and TOTP can only be set when an item is added), search
+- search
 - CLI tests inside the repo; Windows support and CI
+- iOS app: build the library for iOS (CLI-only dependencies still need a feature gate), add bindings (UniFFI or cbindgen)
 - `SECURITY.md`, versioned releases, changelog
 
 See `SPEC.md` for the full list and the known limits.
