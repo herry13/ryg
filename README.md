@@ -42,19 +42,26 @@ Both put `ryg` in `~/.cargo/bin`.
 ## Usage
 
 ```
-ryg add github me                     # creates vault.bin on first use
+ryg add github me                     # creates ~/.ryg/vault.bin on first use
 ryg add github me --generate=24       # random item password, no prompt
+ryg add github me --url https://github.com --notes --totp   # URL, hidden multi-line note (empty line ends it), TOTP secret
 ryg add github me -g -y               # overwrite an existing item without asking
 ryg list
 ryg get github
 ryg get github --password | pbcopy    # only the value, no trailing newline
 ryg get github --copy                 # password to clipboard, cleared after 30s
+ryg get github --totp                 # current 2FA code (or --url, --notes, --user: one field, no trailing newline)
+ryg export backup.json                # ALL items as unencrypted JSON (mode 0600), asks first
+ryg export passwords.csv --csv        # same as CSV: name,url,username,password,note
+ryg --file new.bin import backup.json # add the items of an export (creates the vault if missing)
+ryg import chrome.csv --csv           # Chrome, Edge or Bitwarden CSV (needs a name column)
 ryg delete github                     # asks first; add -y to skip
 ryg generate 24                       # random password, no master password needed
 ryg passwd                            # change the master password
-ryg login                             # macOS: remember master password in Keychain for 24h (--hours N)
-ryg logout
-ryg --file other.bin list             # use another vault file
+ryg passwd --no-keyfile               # drop the key file (or --new-keyfile <path> to add or switch)
+ryg unlock                            # macOS: remember master password in Keychain for 24h (--hours N)
+ryg lock
+ryg --file other.bin list             # use another vault file (default: ~/.ryg/vault.bin)
 ryg --keyfile ~/usb/ryg.key add github me   # new vault with a key file (created if missing)
 ryg --keyfile ~/usb/ryg.key get github      # or set RYG_KEYFILE once
 ryg passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an existing vault
@@ -62,7 +69,11 @@ ryg passwd --new-keyfile ~/usb/ryg.key      # add or switch the key file on an e
 
 `ryg --help` and `ryg <command> --help` list every option.
 
-Master password is prompted on every command, unless you ran `login` (macOS Keychain, expires after 24h by default).
+Master password is prompted on every command, unless you ran `unlock` (macOS Keychain, expires after 24h by default).
+
+The vault lives in `~/.ryg/` (mode 0700, created by the first `add`) with its three backups (`.bak`, `.bak.1`, `.bak.2`) and `.lock` file. Back up the folder; keep the key file somewhere else.
+
+Upgrading from 0.1.x: the default used to be `./vault.bin`. Run `ryg lock` first, then `mkdir -m 700 ~/.ryg && mv vault.bin* ~/.ryg/` (or keep it and pass `--file`). `unlock` is remembered per vault path, so run `ryg unlock` again after moving the file.
 
 A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed offline. Keep it apart from the vault (USB stick, another machine) and keep a copy: without it the vault cannot be opened.
 
@@ -78,18 +89,16 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 - Key: Argon2id (64 MiB, 3 passes, 4 lanes) from master password + random 16-byte salt, plus an optional 32-byte key file as the Argon2 secret input.
 - Cipher: XChaCha20-Poly1305, fresh 24-byte nonce on every save.
-- File: `"RYG1" | flags | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The 36-byte header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> (user, password)`.
+- File: `"RYG1" | flags | m,t,p (3 x u32) | salt(16) | nonce(24) | ciphertext`. The 36-byte header is authenticated, and the costs live in it so they can be raised later. Plaintext is JSON `name -> item` (user, password, and an optional URL, note and TOTP secret).
 - Key, plaintext buffer, master password and item passwords are wiped from memory when dropped. Core dumps and debugger attach are disabled (best effort).
-- Saves are safe against crashes and races: exclusive lock (`<file>.lock`), previous version kept as `<file>.bak`, temp file with mode 0600, fsync, rename, folder fsync.
+- Saves are safe against crashes and races: exclusive lock (`<file>.lock`), the three previous versions kept as `<file>.bak`, `.bak.1` and `.bak.2`, temp file with mode 0600, fsync, rename, folder fsync.
 - CI runs fmt, clippy, tests (macOS, Linux) and `cargo audit`. Pushing a tag `vX.Y.Z` (matching the version in `Cargo.toml`) also builds release binaries and publishes a GitHub release.
 
 ## TODO
 
-- Independent crypto review and a threat model; fuzz the file parser
-- Add or remove the key file on an existing vault without switching files
+- Independent crypto review and a threat model
 - Touch ID gate for the Keychain, signed and notarized macOS binary
-- `mlock` and wiping the remaining copies; more than one backup
-- `edit`, import and export, search, notes and URL fields, TOTP
+- `edit` (url, notes and TOTP can only be set when an item is added), search
 - CLI tests inside the repo; Windows support and CI
 - `SECURITY.md`, versioned releases, changelog
 

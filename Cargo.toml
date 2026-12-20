@@ -1,6 +1,6 @@
 [package]
 name = "ryg"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89" # File::try_lock
 license = "MIT"
@@ -10,8 +10,13 @@ argon2 = "0.5"
 arboard = { version = "3", default-features = false }
 chacha20poly1305 = "0.10"
 ctrlc = { version = "3", features = ["termination"] }
+csv = "1"
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
 rpassword = "7"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = { version = "1", features = ["serde"] }
 
