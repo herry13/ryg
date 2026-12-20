@@ -113,16 +113,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 - Saves are safe against crashes and races: exclusive lock (`<file>.lock`), the three previous versions kept as `<file>.bak`, `.bak.1` and `.bak.2`, temp file with mode 0600, fsync, rename, folder fsync.
 - CI runs fmt, clippy, tests (macOS, Linux) and `cargo audit`. Pushing a tag `vX.Y.Z` (matching the version in `Cargo.toml`) also builds release binaries and publishes a GitHub release.
 
-## TODO
-
-- Independent crypto review and a threat model
-- Touch ID gate for the Keychain, signed and notarized macOS binary
-- search
-- CLI tests inside the repo; Windows support and CI
-- iOS app: build the library for iOS (CLI-only dependencies still need a feature gate), add bindings (UniFFI or cbindgen)
-- `SECURITY.md`, versioned releases, changelog
-
-See `SPEC.md` for the full list and the known limits.
+See `SPEC.md` for the TODO list and the known limits.
 
 ## Warning
 
