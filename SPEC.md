@@ -30,6 +30,7 @@ Out: HOTP and Steam codes, auto-lock, sync, GUI, multi-vault. See TODO.
 | `lock` | Deletes the stored Keychain entry for this vault file. No error if none. |
 | `export <path> [--csv] [-y]` | Prompts master password. Asks `write ALL items, passwords included, unencrypted to <path>?` unless `-y`. Writes every item as JSON `name -> {"user","password","url","notes","totp"}` to a new file with mode 0600. An existing file is never overwritten (error `File exists`). With `--csv` the file is CSV with the header `name,url,username,password,note` (the Chrome and Edge layout), plus a last `totp` column only when some item has a TOTP secret, quoted per RFC 4180. Prints a reminder to delete it. |
 | `import <path> [--csv] [-y]` | Prompts master password, then reads a JSON file in either item layout (so an export or a decrypted 0.1.x vault both work). With `--csv` it reads a CSV file with a header row instead: columns are found by name, case-insensitive (`name`/`title`, `username`/`user`/`login_username`, `password`/`login_password` are required; `url`/`login_uri`/`website`, `note`/`notes` and `totp`/`login_totp` optional; other columns are ignored, a UTF-8 BOM is accepted). A row with the wrong number of fields, an empty name, or invalid UTF-8 refuses the whole file. Repeated names (several accounts on one site) are kept as `name`, `name (2)`, `name (3)`. Creates the vault, its folder and a missing `--keyfile` like `add` does. Takes the vault lock. If any names already exist it asks `N existing item(s) will be overwritten, continue?` unless `-y`; anything but `y` aborts with `not imported` and the vault is untouched. A TOTP secret that does not parse (JSON or CSV) refuses the whole file. A malformed file changes nothing. |
+| `import <dir> --opvault [-y]` | Reads a 1Password 7 `.opvault` folder (see OPVault import). Prompts the vault master password, then the 1Password master password. Same lock, overwrite prompt, name numbering and all-or-nothing rule as `import`. Prints `imported N items, skipped M`. Excludes `--csv`. |
 | `list` | Prompts master password. Prints item names, sorted. |
 
 Order for an existing vault: the key file and vault header are checked first, so a missing, unneeded or unreadable `--keyfile` is reported before any password prompt.
@@ -38,6 +39,19 @@ Every command except `generate`, `unlock` and `lock` then tries the Keychain ent
 
 On creation, `add` asks for the master password twice. `get` and `list` on a missing file fail with `no vault yet, run add first`.
 Errors print to stderr and exit non-zero.
+
+## OPVault import
+
+Read-only import of a 1Password 7 `.opvault` folder (`<dir>/default/profile.js`, `band_0.js` to `band_F.js`). Nothing plaintext is written to disk. Format details below are from the public OPVault design and must be checked against a real vault before release.
+
+- Key: PBKDF2-HMAC-SHA512 (salt and iterations from `profile.js`) gives 64 bytes: first 32 encrypt, last 32 MAC. These unwrap `masterKey` and `overviewKey`, each SHA-512 of the plaintext split the same way.
+- Blob (`opdata01`): 8 byte header, 8 byte little-endian plaintext length, 16 byte IV, AES-256-CBC ciphertext, 32 byte HMAC-SHA256 over everything before it. The HMAC is checked before decrypting. A wrong 1Password password fails here with `wrong 1Password master password`.
+- Item (`band_*.js`, `ld({...});`): `k` is the item key (16 byte IV, 64 byte ciphertext, 32 byte HMAC; decrypted with the master keys), `o` is the overview (title, url; overview keys), `d` is the details (item key).
+- Mapped: category Login (001) and Password (005). `title` to name, `url`, `ainfo` or overview `url`, `username` and `password` from details fields by designation, `notesPlain` to note, a `TOTP_` section field to TOTP. Other categories (cards, identities, secure notes) and items in the trash (`trashed`) are skipped and counted.
+- Refused as a whole (vault untouched): a bad HMAC, a missing or unreadable band file, a TOTP secret that does not parse, an empty title. A Login without a password is imported with an empty password.
+- Not supported: attachments, history, the 1Password 8 `.1pux`, `.agilekeychain`.
+- New dependencies: `pbkdf2`, `aes`, `cbc`; `hmac` and `sha2` are already used. CLI only: not needed by the iOS build.
+- Tests: a fixture vault built in the test (no real data) that round-trips through the same key schedule; wrong password; flipped byte in a blob; trashed and non-login items skipped; duplicate titles numbered.
 
 ## Data model
 
