@@ -3,7 +3,7 @@
 [![CI](https://github.com/herry13/ryg/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/herry13/ryg/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/herry13/ryg)](https://github.com/herry13/ryg/releases/latest)
 
-Minimal password manager CLI in Rust. Single encrypted file, no server.
+Minimal password manager CLI in Rust, with a Chrome extension for autofill. Single encrypted file, no server.
 
 ## Install
 
