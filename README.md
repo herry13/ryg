@@ -115,10 +115,6 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
 See `SPEC.md` for the TODO list and the known limits.
 
-## Warning
-
-Unaudited crypto. Do not store real passwords.
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
