@@ -154,9 +154,10 @@ enum Cmd {
 enum HostCmd {
     /// Write ~/.ryg/host.json and the browser manifest(s); `ryg-host` must sit next to `ryg`
     Install {
-        /// ID of the browser extension that may use the host (default: the one in extension/)
-        #[arg(long, default_value = ryg::host::EXTENSION_ID)]
-        extension_id: String,
+        /// ID of a browser extension that may use the host (repeatable; default: the Web Store
+        /// one, pass emljeajhegimkggcifnjfbaaokkfdljo for the unpacked one in extension/)
+        #[arg(long = "extension-id", default_value = ryg::host::EXTENSION_ID)]
+        extension_ids: Vec<String>,
         /// Browser to set up (repeatable); default: every installed one
         #[arg(long, value_parser = ["chrome", "chromium", "edge"])]
         browser: Vec<String>,
@@ -227,7 +228,7 @@ fn main() -> Result<(), String> {
         let home = std::path::PathBuf::from(std::env::var("HOME").map_err(|_| "HOME not set")?);
         let done = match cmd {
             HostCmd::Install {
-                extension_id,
+                extension_ids,
                 browser,
                 host_path,
             } => {
@@ -240,7 +241,7 @@ fn main() -> Result<(), String> {
                 ryg::host::install(
                     &home,
                     &host,
-                    &extension_id,
+                    &extension_ids,
                     &c.file,
                     c.keyfile.as_deref(),
                     &browser,

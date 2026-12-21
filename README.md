@@ -84,15 +84,15 @@ A key file is a second secret: with one, a stolen `vault.bin` cannot be guessed 
 
 ## Browser autofill (Chrome, macOS)
 
-A small Chrome extension (`extension/`) fills a login form from the vault. It talks to `ryg-host`, which answers only for the exact origin (scheme, host, port) saved in an item's URL, so set one with `ryg add --url`.
+A small Chrome extension ([Chrome Web Store](https://chromewebstore.google.com/detail/ryg/cfkeohdjajcbdmacdcbdfkhgplfnmilm), source in `extension/`) fills a login form from the vault. It talks to `ryg-host`, which answers only for the exact origin (scheme, host, port) saved in an item's URL, so set one with `ryg add --url`.
 
 1. Build both binaries (`cargo build --release`) or use a release that ships `ryg-host` next to `ryg`.
 2. `ryg unlock` (the host cannot prompt; it uses the Keychain-cached master password, 8 hours by default).
-3. `ryg host install` (the default `--extension-id` is `emljeajhegimkggcifnjfbaaokkfdljo`; add `--host-path target/release/ryg-host` from a checkout).
-4. In Chrome: `chrome://extensions`, Developer mode, Load unpacked, pick the `extension/` folder. That ID is fixed by the `key` in its manifest.
+3. `ryg host install` (it allows the Web Store extension by default; for the unpacked one add `--extension-id emljeajhegimkggcifnjfbaaokkfdljo`, and add `--host-path target/release/ryg-host` from a checkout).
+4. Install the extension from the Web Store, or from a checkout: `chrome://extensions`, Developer mode, Load unpacked, pick the `extension/` folder.
 5. On a login page, click the ryg button or press Command+Shift+L, then choose the login.
 
-Limits: nothing is filled until you pick a login; only the top frame of a page with a visible password field (no multi-step logins where the username comes first); no saving of new logins; not signed, so macOS may ask for Keychain access again after each rebuild of `ryg-host`. Edge and Firefox are not tested. The ID is for the unpacked extension: a Chrome Web Store copy would get a different one.
+Limits: nothing is filled until you pick a login; only the top frame of a page with a visible password field (no multi-step logins where the username comes first); no saving of new logins; not signed, so macOS may ask for Keychain access again after each rebuild of `ryg-host`. Edge and Firefox are not tested.
 
 ## Development
 

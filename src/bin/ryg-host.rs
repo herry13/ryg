@@ -11,7 +11,7 @@ fn run() -> Result<(), String> {
     let cfg: Config =
         serde_json::from_slice(&fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?)
             .map_err(|e| format!("{}: {e}", p.display()))?;
-    if !caller_ok(std::env::args().nth(1).as_deref(), &cfg.extension_id) {
+    if !caller_ok(std::env::args().nth(1).as_deref(), &cfg.extension_ids) {
         return Err("caller not allowed".into());
     }
     let kf = cfg

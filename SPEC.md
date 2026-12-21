@@ -149,22 +149,22 @@ A thin native messaging host in the same package (`src/bin/ryg-host.rs`) on top 
   - `{"v":1,"cmd":"find","url":"https://..."}` returns `{"v":1,"ok":true,"items":[{"name","user"}]}`: all matching items, no passwords. Uses `url_matches`.
   - `{"v":1,"cmd":"get","name":"...","url":"https://..."}` returns `{"v":1,"ok":true,"user","password"}`. The host re-checks `url_matches(item.url, url)` itself and answers `no match` otherwise. A name alone is never enough.
   - Errors: `{"v":1,"ok":false,"error":"locked"|"not found"|"no match"|"bad request"}`.
-- Config: the browser passes no arguments, so `~/.ryg/host.json` (mode 0600) holds the vault path, key file path and extension ID. Written by `ryg host install`. It holds no secret; the master password is never written.
+- Config: the browser passes no arguments, so `~/.ryg/host.json` (mode 0600) holds the vault path, key file path and extension IDs. Written by `ryg host install`. It holds no secret; the master password is never written. 0.3.0 wrote a single `extension_id`; there is no fallback, so `ryg host install` must be re-run after upgrading.
 - Unlock: no terminal, so no prompt. It uses the Keychain-cached master password (`cached_open`, after `ryg unlock`, 8 hours by default; a shorter `--hours` is advised for browser use) and answers `locked` when there is none. macOS only; elsewhere it always answers `locked`.
 - Read-only: never saves, never takes the write lock.
-- Caller check: `argv[1]` (the browser passes the caller's origin; the docs do not say if it ends in a slash, so both are accepted) must be `chrome-extension://<ID>` for the ID in `host.json`, else it exits with status 1. Chrome also enforces `allowed_origins` in the manifest.
+- Caller check: `argv[1]` (the browser passes the caller's origin; the docs do not say if it ends in a slash, so both are accepted) must be `chrome-extension://<ID>` for one of the IDs in `host.json`, else it exits with status 1. Chrome also enforces `allowed_origins` in the manifest.
 - A frame over 1 MB or cut short ends the host with an error on stderr; malformed JSON gets `bad request`. `find` with no match returns an empty `items` list.
 
 ### `ryg host install` / `uninstall` (in the `ryg` CLI)
 
 ```
-ryg host install [--extension-id <ID>] [--browser chrome|edge|chromium] [--host-path <file>]
+ryg host install [--extension-id <ID>]... [--browser chrome|edge|chromium] [--host-path <file>]
 ryg host uninstall [--browser ...]
 ```
 
-- `--extension-id` defaults to the unpacked extension in `extension/` (`emljeajhegimkggcifnjfbaaokkfdljo`); pass it for any other build.
+- `--extension-id` is repeatable and defaults to the Chrome Web Store extension (`cfkeohdjajcbdmacdcbdfkhgplfnmilm`). The unpacked one in `extension/` (`emljeajhegimkggcifnjfbaaokkfdljo`) is trusted only when passed; passing any ID replaces the default. Each allowed ID can ask for any saved origin while the vault is unlocked, so the default stays minimal.
 - Without `--browser`: every listed browser whose `NativeMessagingHosts` parent folder exists.
-- Writes `~/.ryg/host.json`, and `com.herry13.ryg.json` (`name`, `description`, `path` = the `ryg-host` binary next to `ryg`, found with `current_exe()`, `type: stdio`, `allowed_origins: ["chrome-extension://<ID>/"]`) into:
+- Writes `~/.ryg/host.json`, and `com.herry13.ryg.json` (`name`, `description`, `path` = the `ryg-host` binary next to `ryg`, found with `current_exe()`, `type: stdio`, `allowed_origins`: one `chrome-extension://<ID>/` per ID) into:
   - macOS: `~/Library/Application Support/{Google/Chrome,Chromium,Microsoft Edge}/NativeMessagingHosts/`
   - Linux: `~/.config/{google-chrome,chromium,microsoft-edge}/NativeMessagingHosts/`
 - Creates missing folders and overwrites only its own files. `uninstall` deletes the manifests of the named browsers; with no `--browser` it deletes all of them and `host.json`. `install` needs `ryg-host` next to the `ryg` binary (or `--host-path <file>`, e.g. `target/debug/ryg-host` in a checkout) and a 32-character extension ID (a to p), and writes nothing when a check fails.
@@ -183,7 +183,7 @@ Frame round trip; `find` (several matches, none, no-URL item) and `get` happy pa
 
 ### Extension (`extension/`)
 
-Manifest V3, loaded unpacked. Permissions: `nativeMessaging`, `activeTab`, `scripting`; no host permissions and no background worker. The manifest `key` pins the ID to `emljeajhegimkggcifnjfbaaokkfdljo` (the matching private key is not in the repo; a Web Store copy gets its own ID).
+Manifest V3, loaded unpacked. Permissions: `nativeMessaging`, `activeTab`, `scripting`; no host permissions and no background worker. The manifest `key` pins the ID to `emljeajhegimkggcifnjfbaaokkfdljo` (the matching private key is not in the repo; the Web Store copy has its own ID, `cfkeohdjajcbdmacdcbdfkhgplfnmilm`, and the host trusts only it by default).
 
 - The popup is the user action: toolbar click or Command+Shift+L. It reads the active tab's URL (granted by `activeTab`), sends `find`, and lists the matches (name and user only).
 - Picking one sends `get`, re-checks that the tab's origin is unchanged, then injects a self-contained `fillForm` into the top frame only: the first visible password field, plus the nearest visible text, email or tel input before it in the same form. It sets values with the native setter and fires `input` and `change`.
@@ -211,5 +211,5 @@ Not done yet, in rough priority order:
 4. CLI tests inside the repo (terminal scenarios currently live outside it) and Windows in CI.
 5. Windows support (clipboard, secret storage).
 6. iOS: build `lib.rs` for iOS targets (check `mlock`, `File::try_lock`), gate the CLI-only dependencies (clap, rpassword, arboard, ctrlc, security-framework) behind a feature, add bindings (UniFFI or cbindgen).
-7. Browser: TOTP fill, multi-step logins, saving new logins, Firefox and Edge, a Web Store ID.
+7. Browser: TOTP fill, multi-step logins, saving new logins, Firefox and Edge.
 8. `SECURITY.md` with a disclosure contact, a changelog, and an Intel macOS target.

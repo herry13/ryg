@@ -13,8 +13,9 @@ use zeroize::Zeroizing;
 
 // Chrome caps host -> browser messages at 1 MB; requests are tiny, so the same cap is used both ways.
 pub const MAX_FRAME: usize = 1 << 20;
-// ID of the unpacked extension in `extension/`, fixed by the `key` in its manifest
-pub const EXTENSION_ID: &str = "emljeajhegimkggcifnjfbaaokkfdljo";
+// ID of the Chrome Web Store copy. The unpacked `extension/` has its own, fixed by the `key` in
+// its manifest (`emljeajhegimkggcifnjfbaaokkfdljo`); it is not trusted unless passed explicitly.
+pub const EXTENSION_ID: &str = "cfkeohdjajcbdmacdcbdfkhgplfnmilm";
 pub const HOST_NAME: &str = "com.herry13.ryg";
 pub const BROWSERS: [&str; 3] = ["chrome", "chromium", "edge"];
 
@@ -23,7 +24,7 @@ pub const BROWSERS: [&str; 3] = ["chrome", "chromium", "edge"];
 pub struct Config {
     pub file: String,
     pub keyfile: Option<String>,
-    pub extension_id: String,
+    pub extension_ids: Vec<String>,
 }
 
 pub fn config_path(home: &Path) -> PathBuf {
@@ -64,8 +65,11 @@ pub fn write_frame(w: &mut impl Write, b: &[u8]) -> io::Result<()> {
 
 /// The browser passes the caller's origin as the first argument. Chrome's docs do not say
 /// whether it ends in a slash, so both are accepted.
-pub fn caller_ok(arg: Option<&str>, id: &str) -> bool {
-    arg.is_some_and(|a| a.trim_end_matches('/') == format!("chrome-extension://{id}"))
+pub fn caller_ok(arg: Option<&str>, ids: &[String]) -> bool {
+    arg.is_some_and(|a| {
+        let a = a.trim_end_matches('/');
+        ids.iter().any(|id| a == format!("chrome-extension://{id}"))
+    })
 }
 
 #[derive(Deserialize)]
@@ -201,12 +205,16 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
 pub fn install(
     home: &Path,
     host_bin: &Path,
-    ext_id: &str,
+    ext_ids: &[String],
     file: &str,
     keyfile: Option<&str>,
     browsers: &[String],
 ) -> Result<Vec<PathBuf>, String> {
-    if ext_id.len() != 32 || !ext_id.bytes().all(|b| (b'a'..=b'p').contains(&b)) {
+    if ext_ids.is_empty()
+        || ext_ids
+            .iter()
+            .any(|i| i.len() != 32 || !i.bytes().all(|b| (b'a'..=b'p').contains(&b)))
+    {
         return Err("extension id must be 32 characters, a to p".into());
     }
     if !host_bin.is_file() {
@@ -229,7 +237,7 @@ pub fn install(
     let cfg = Config {
         file: abs(file)?,
         keyfile: keyfile.map(abs).transpose()?,
-        extension_id: ext_id.into(),
+        extension_ids: ext_ids.to_vec(),
     };
     let mut out = vec![config_path(home)];
     write_private(&out[0], &serde_json::to_vec_pretty(&cfg).unwrap())?;
@@ -238,7 +246,7 @@ pub fn install(
         "description": "ryg password manager host",
         "path": host_bin,
         "type": "stdio",
-        "allowed_origins": [format!("chrome-extension://{ext_id}/")],
+        "allowed_origins": ext_ids.iter().map(|i| format!("chrome-extension://{i}/")).collect::<Vec<_>>(),
     }))
     .unwrap();
     for d in dirs {
@@ -310,11 +318,13 @@ mod tests {
 
     #[test]
     fn caller() {
-        let id = "a".repeat(32);
-        assert!(caller_ok(Some(&format!("chrome-extension://{id}/")), &id));
-        assert!(caller_ok(Some(&format!("chrome-extension://{id}")), &id));
-        assert!(!caller_ok(Some("chrome-extension://other/"), &id));
-        assert!(!caller_ok(None, &id));
+        let ids = ["a".repeat(32), "b".repeat(32)];
+        for id in &ids {
+            assert!(caller_ok(Some(&format!("chrome-extension://{id}/")), &ids));
+            assert!(caller_ok(Some(&format!("chrome-extension://{id}")), &ids));
+        }
+        assert!(!caller_ok(Some("chrome-extension://other/"), &ids));
+        assert!(!caller_ok(None, &ids));
     }
 
     #[test]
@@ -380,10 +390,10 @@ mod tests {
         fs::create_dir_all(&home).unwrap();
         let bin = home.join("ryg-host");
         fs::write(&bin, "").unwrap();
-        let id = "a".repeat(32);
+        let id = vec!["a".repeat(32), "b".repeat(32)];
         let b = |s: &str| vec![s.to_string()];
 
-        assert!(install(&home, &bin, "short", "v.bin", None, &b("chrome")).is_err());
+        assert!(install(&home, &bin, &["short".into()], "v.bin", None, &b("chrome")).is_err());
         assert!(install(&home, &home.join("none"), &id, "v.bin", None, &b("chrome")).is_err());
         assert!(
             install(&home, &bin, &id, "v.bin", None, &[]).is_err(),
@@ -402,7 +412,15 @@ mod tests {
         let m: serde_json::Value = serde_json::from_slice(&fs::read(&out[1]).unwrap()).unwrap();
         assert_eq!(m["name"], HOST_NAME);
         assert_eq!(m["path"], bin.to_str().unwrap());
-        assert_eq!(m["allowed_origins"][0], format!("chrome-extension://{id}/"));
+        assert_eq!(
+            m["allowed_origins"][0],
+            format!("chrome-extension://{}/", id[0])
+        );
+        assert_eq!(
+            m["allowed_origins"][1],
+            format!("chrome-extension://{}/", id[1])
+        );
+        assert!(install(&home, &bin, &[], "v.bin", None, &b("chrome")).is_err());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
